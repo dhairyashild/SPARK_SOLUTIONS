@@ -1,0 +1,69 @@
+# ===================================================================
+# ISSUE 1: WITHOUT MULTILINE - NESTED JSON SHOWS NULL
+# ===================================================================
+# COMMAND:
+df_quick = spark.read.json(file_path)
+df_quick.show(5, truncate=False)
+df_quick.printSchema()
+
+# OUTPUT:
+# +----+-----+-------+
+# |id  |name |address|
+# +----+-----+-------+
+# |1   |John |null   |
+# |2   |Jane |null   |
+# +----+-----+-------+
+# 
+# root
+#  |-- id: integer (nullable = true)
+#  |-- name: string (nullable = true)
+#  |-- address: string (nullable = true)  <- PROBLEM: Should be struct
+
+# ISSUE: Nested JSON not parsed, shows as null/string
+
+
+# ===================================================================
+# ISSUE 2: WITH MULTILINE - PROPERLY PARSES NESTED JSON
+# ===================================================================
+# COMMAND:
+df_inspect = spark.read.option("multiline", "true").json(file_path)
+df_inspect.show(5, truncate=False)
+df_inspect.printSchema()
+
+# OUTPUT:
+# +----+-----+-------------------+
+# |id  |name |address            |
+# +----+-----+-------------------+
+# |1   |John |{NYC, 10001}       |
+# |2   |Jane |{LA, 90001}        |
+# +----+-----+-------------------+
+# 
+# root
+#  |-- id: integer (nullable = true)
+#  |-- name: string (nullable = true)
+#  |-- address: struct (nullable = true)  <- FIXED: Now it's struct!
+#  |    |-- city: string (nullable = true)
+#  |    |-- zip: string (nullable = true)
+
+# SOLUTION: Multiline=True correctly parses nested structure
+
+
+# ===================================================================
+# BEST METHOD: FLATTEN NESTED JSON (REALTIME DATA ENGINEER USE)
+# ===================================================================
+# COMMAND:
+df_clean = spark.read.option("multiline", "true").json(file_path) \
+                     .select("id", "name", 
+                             col("address.city").alias("city"), 
+                             col("address.zip").alias("zip"))
+df_clean.show()
+
+# OUTPUT:
+# +----+-----+----+-----+
+# |id  |name |city|zip  |
+# +----+-----+----+-----+
+# |1   |John |NYC |10001|
+# |2   |Jane |LA  |90001|
+# +----+-----+----+-----+
+
+# BEST PRACTICE: Read with multiline + Dot notation to flatten
